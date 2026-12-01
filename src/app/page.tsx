@@ -90,13 +90,27 @@ function InstagramIcon() {
 }
 
 async function CourseCatalog() {
-  const supabase = createClient()
-  const { data: courses, error } = await supabase.from('courses').select('*')
-  const courseList: CourseRow[] = (Array.isArray(courses) ? courses : []).filter(
-    (c) => c.is_active !== false
-  )
+  let courses: unknown[] = []
+  let errorMessage: string | null = null
 
-  if (error) {
+  try {
+    const supabase = createClient()
+    const res = await supabase.from('courses').select('*')
+    if (res.error) {
+      errorMessage = res.error.message
+    } else if (Array.isArray(res.data)) {
+      courses = res.data
+    }
+  } catch (err) {
+    errorMessage =
+      err instanceof Error ? err.message : 'Erro ao conectar ao banco.'
+  }
+
+  const courseList: CourseRow[] = (
+    Array.isArray(courses) ? (courses as CourseRow[]) : []
+  ).filter((c) => c.is_active !== false)
+
+  if (errorMessage) {
     return (
       <div
         className="border-t pt-8"
@@ -109,7 +123,7 @@ async function CourseCatalog() {
           Não foi possível carregar as experiências agora.
         </p>
         <p className="mt-1 text-sm" style={{ color: 'var(--ink-muted)' }}>
-          {error.message}
+          {errorMessage}
         </p>
       </div>
     )
@@ -247,18 +261,29 @@ async function CourseCatalog() {
 }
 
 async function EnrollmentSection() {
-  const supabase = createClient()
-  const { data: courses } = await supabase.from('courses').select('*')
-  const { data: schedules } = await supabase
-    .from('course_schedules')
-    .select('*')
+  let courses: CourseRow[] = []
+  let schedules: ScheduleItem[] = []
 
-  const courseList: CourseRow[] = (Array.isArray(courses) ? courses : []).filter(
-    (c) => c.is_active !== false
-  )
-  const scheduleList: ScheduleItem[] = Array.isArray(schedules)
-    ? (schedules as ScheduleItem[])
-    : []
+  try {
+    const supabase = createClient()
+    const [coursesRes, schedulesRes] = await Promise.all([
+      supabase.from('courses').select('*'),
+      supabase.from('course_schedules').select('*'),
+    ])
+
+    if (Array.isArray(coursesRes.data)) {
+      courses = coursesRes.data as CourseRow[]
+    }
+    if (Array.isArray(schedulesRes.data)) {
+      schedules = schedulesRes.data as ScheduleItem[]
+    }
+  } catch {
+    courses = []
+    schedules = []
+  }
+
+  const courseList: CourseRow[] = courses.filter((c) => c.is_active !== false)
+  const scheduleList: ScheduleItem[] = schedules
 
   const options: CourseWithSchedules[] = courseList.map((course, index) => {
     const courseId = getText(course, ['id'], String(index))
@@ -291,7 +316,6 @@ export default function HomePage() {
         color: 'var(--ink-primary)',
       }}
     >
-      {/* Topo com PAULA GELL centralizado e elegante */}
       <header
         className="sticky top-0 z-20 border-b backdrop-blur-md"
         style={{
@@ -356,7 +380,6 @@ export default function HomePage() {
       </header>
 
       <main id="topo">
-        {/* Abertura com espaço em branco generoso e fotografia editorial */}
         <section className="mx-auto max-w-6xl px-6 pt-16 pb-28 sm:px-10 sm:pt-24 sm:pb-36">
           <div className="grid items-start gap-14 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6">
@@ -471,7 +494,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Essência em composição editorial com respiro */}
         <section
           id="essencia"
           className="border-y"
@@ -633,7 +655,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Seção Quem sou */}
         <section
           id="quem-sou"
           className="mx-auto max-w-6xl px-6 py-28 sm:px-10 sm:py-32"
@@ -748,7 +769,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Experiências / Cursos */}
         <section
           id="experiencias"
           className="border-t"
@@ -795,7 +815,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Inscrição editorial */}
         <section
           id="inscricao"
           className="border-t"
@@ -860,8 +879,9 @@ export default function HomePage() {
             >
               PAULA GELL
             </span>
+            <span style={{ color: 'var(--ink-muted)' }}>·</span>
             <span style={{ color: 'var(--ink-muted)' }}>
-              · Espiritualidade contemporânea &amp; consciência
+              Espiritualidade &amp; consciência
             </span>
           </div>
 
