@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+}
+
+:root {
+  --bg-page: #f7f4ee;
+  --bg-surface: #ece6da;
+  --ink-primary: #232720;
+  --ink-muted: #5f6459;
+  --accent-olive: #4c593e;
+  --accent-sage: #7c8b6e;
+  --accent-rose: #b57c6f;
+  --border-subtle: #dcd4c5;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
