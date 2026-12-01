@@ -146,7 +146,7 @@ async function CourseCatalog() {
   }
 
   return (
-    <div className="grid gap-14 md:grid-cols-2">
+    <div className="mx-auto flex max-w-3xl flex-col gap-16">
       {courseList.map((course, index) => {
         const id = getText(course, ['id'], String(index))
         const title = getText(
