@@ -1,7 +1,7 @@
 ﻿import { createBrowserClient } from '@supabase/ssr'
 
-const FALLBACK_URL = 'https://placeholder.supabase.co'
-const FALLBACK_KEY = 'placeholder-anon-key'
+const FALLBACK_URL = 'https://tdxafnsnvvqmghlumazy.supabase.co'
+const FALLBACK_KEY = 'sb_publishable_dgtNCqjTGfktdXanoMubOQ_AkuhsBb2'
 
 function cleanEnv(value: string | undefined): string {
   if (!value) return ''

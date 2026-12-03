@@ -7,13 +7,15 @@ import {
 } from '@/components/EnrollmentForm'
 import { SelectCourseButton } from '@/components/SelectCourseButton'
 
-
 type CourseRow = Record<string, unknown>
 
 const DEFAULT_HERO_IMAGE = '/hero-encontro.jpg'
 const DEFAULT_ABOUT_IMAGE = '/paula-quem-sou.jpeg'
 const INSTAGRAM_URL =
   'https://www.instagram.com/paulagell?evlk=MWx6ZGloNHk4OTNwaQ=='
+const FALLBACK_SUPABASE_URL = 'https://tdxafnsnvvqmghlumazy.supabase.co'
+const FALLBACK_SUPABASE_KEY =
+  'sb_publishable_dgtNCqjTGfktdXanoMubOQ_AkuhsBb2'
 
 const DEFAULT_COURSE_IMAGES = [
   'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=1200&q=80',
@@ -28,17 +30,12 @@ function cleanEnv(value: string | undefined): string {
 }
 
 function getServerSupabase() {
-  const url = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL)
+  const envUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL)
+  const url = envUrl.startsWith('http') ? envUrl : FALLBACK_SUPABASE_URL
   const key =
     cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
-    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-
-  if (!url || !url.startsWith('http')) {
-    throw new Error('NEXT_PUBLIC_SUPABASE_URL não configurada.')
-  }
-  if (!key) {
-    throw new Error('Chave do Supabase não configurada.')
-  }
+    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    FALLBACK_SUPABASE_KEY
 
   return createSupabaseClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
