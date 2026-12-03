@@ -1,11 +1,13 @@
 import { Suspense } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import {
   EnrollmentForm,
   type CourseWithSchedules,
   type ScheduleItem,
 } from '@/components/EnrollmentForm'
 import { SelectCourseButton } from '@/components/SelectCourseButton'
+
+export const dynamic = 'force-dynamic'
 
 type CourseRow = Record<string, unknown>
 
@@ -20,6 +22,29 @@ const DEFAULT_COURSE_IMAGES = [
   'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=80',
   'https://images.unsplash.com/photo-1515377905703-c4788e51af15?auto=format&fit=crop&w=1200&q=80',
 ]
+
+function cleanEnv(value: string | undefined): string {
+  if (!value) return ''
+  return value.trim().replace(/^["']|["']$/g, '')
+}
+
+function getServerSupabase() {
+  const url = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL)
+  const key =
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+
+  if (!url || !url.startsWith('http')) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL não configurada.')
+  }
+  if (!key) {
+    throw new Error('Chave do Supabase não configurada.')
+  }
+
+  return createSupabaseClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}
 
 function getText(row: CourseRow, keys: string[], fallback = ''): string {
   for (const key of keys) {
@@ -94,7 +119,7 @@ async function CourseCatalog() {
   let errorMessage: string | null = null
 
   try {
-    const supabase = createClient()
+    const supabase = getServerSupabase()
     const res = await supabase.from('courses').select('*')
     if (res.error) {
       errorMessage = res.error.message
@@ -265,7 +290,7 @@ async function EnrollmentSection() {
   let schedules: ScheduleItem[] = []
 
   try {
-    const supabase = createClient()
+    const supabase = getServerSupabase()
     const [coursesRes, schedulesRes] = await Promise.all([
       supabase.from('courses').select('*'),
       supabase.from('course_schedules').select('*'),
@@ -847,14 +872,10 @@ export default function HomePage() {
             <Suspense
               fallback={
                 <div
-                  className="mx-auto mt-10 max-w-xl rounded-2xl border p-8 font-serif text-xl italic"
-                  style={{
-                    backgroundColor: 'var(--bg-page)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--ink-muted)',
-                  }}
+                  className="mx-auto mt-10 max-w-xl py-8 font-serif text-lg italic"
+                  style={{ color: 'var(--ink-muted)' }}
                 >
-                  Preparando o formulário...
+                  Carregando formulário...
                 </div>
               }
             >
@@ -872,25 +893,16 @@ export default function HomePage() {
         }}
       >
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-10 text-xs sm:flex-row sm:px-10">
-          <div className="flex items-center gap-3">
-            <span
-              className="font-serif text-base tracking-[0.14em] uppercase"
-              style={{ color: 'var(--ink-primary)' }}
-            >
-              PAULA GELL
-            </span>
-            <span style={{ color: 'var(--ink-muted)' }}>·</span>
-            <span style={{ color: 'var(--ink-muted)' }}>
-              Espiritualidade &amp; consciência
-            </span>
-          </div>
+          <p style={{ color: 'var(--ink-muted)' }}>
+            PAULA GELL · Espiritualidade contemporânea &amp; consciência
+          </p>
 
           <a
             href={INSTAGRAM_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 transition-opacity hover:opacity-75"
-            style={{ color: 'var(--ink-muted)' }}
+            className="inline-flex items-center gap-2 transition-opacity hover:opacity-70"
+            style={{ color: 'var(--ink-primary)' }}
           >
             <InstagramIcon />
             <span>@paulagell</span>
