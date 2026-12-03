@@ -7,7 +7,6 @@ import {
 } from '@/components/EnrollmentForm'
 import { SelectCourseButton } from '@/components/SelectCourseButton'
 
-export const dynamic = 'force-dynamic'
 
 type CourseRow = Record<string, unknown>
 
