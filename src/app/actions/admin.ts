@@ -358,6 +358,31 @@ export async function updateEnrollmentStatus(
   return { ok: true };
 }
 
+export async function deleteEnrollment(enrollmentId: string) {
+  const authed = await isAdminAuthenticated();
+  if (!authed) {
+    return { ok: false, error: "Sessão expirada. Faça login novamente." };
+  }
+
+  if (!enrollmentId) {
+    return { ok: false, error: "ID da inscrição não informado." };
+  }
+
+  const supabase = getSupabaseAdminClient();
+
+  const { error } = await supabase
+    .from("enrollments")
+    .delete()
+    .eq("id", enrollmentId);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 export async function createCourseSchedule(input: {
   courseId: string;
   scheduleDate: string;

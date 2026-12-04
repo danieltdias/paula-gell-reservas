@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   createAdminUser,
   createCourseSchedule,
+  deleteEnrollment,
   logoutAdmin,
   toggleAdminUserStatus,
   toggleScheduleAvailability,
@@ -138,6 +139,7 @@ export function AdminDashboard({
   >("enrollments");
   const [statusFilter, setStatusFilter] = useState<string>("TODOS");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
   const canManageUsers = adminRole === "admin";
@@ -287,6 +289,22 @@ export function AdminDashboard({
       setBanner(`Erro: ${res.error}`);
     } else {
       setBanner(`Status atualizado para ${nextStatus}.`);
+    }
+  }
+
+  async function handleDeleteEnrollment(id: string) {
+    setBusyId(id);
+    setBanner(null);
+
+    const res = await deleteEnrollment(id);
+
+    setBusyId(null);
+    setConfirmDeleteId(null);
+
+    if (!res.ok) {
+      setBanner(`Erro ao excluir inscrição: ${res.error}`);
+    } else {
+      setBanner("Inscrição excluída com sucesso.");
     }
   }
 
@@ -765,6 +783,49 @@ export function AdminDashboard({
                           >
                             Cancelar
                           </button>
+
+                          {confirmDeleteId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleDeleteEnrollment(item.id)}
+                                className="rounded-full px-3.5 py-2 text-xs font-medium tracking-[0.1em] uppercase disabled:opacity-50"
+                                style={{
+                                  backgroundColor: "var(--accent-rose)",
+                                  color: "#f7f4ee",
+                                }}
+                              >
+                                {isBusy ? "Excluindo..." : "Confirmar exclusão"}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded-full border px-3 py-2 text-xs tracking-[0.1em] uppercase disabled:opacity-50"
+                                style={{
+                                  borderColor: "var(--border-subtle)",
+                                  color: "var(--ink-muted)",
+                                }}
+                              >
+                                Não excluir
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              className="rounded-full border px-3.5 py-2 text-xs tracking-[0.1em] uppercase disabled:opacity-50"
+                              style={{
+                                borderColor: "var(--border-subtle)",
+                                color: "var(--accent-rose)",
+                              }}
+                            >
+                              Excluir
+                            </button>
+                          )}
                         </div>
 
                         <a
@@ -905,103 +966,60 @@ export function AdminDashboard({
             </form>
 
             <div className="lg:col-span-7 space-y-3">
-              <h2 className="font-serif text-2xl mb-2">
-                Datas e horários cadastrados
-              </h2>
+              <h2 className="font-serif text-2xl mb-2">Datas cadastradas</h2>
 
-              {schedules.length === 0 ? (
-                <p
-                  className="font-serif text-lg italic"
-                  style={{ color: "var(--ink-muted)" }}
+              {schedules.map((sch) => (
+                <div
+                  key={sch.id}
+                  className="rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
                 >
-                  Nenhuma data cadastrada ainda.
-                </p>
-              ) : (
-                schedules.map((slot) => {
-                  const maxPart = slot.maximum_participants ?? 20;
-                  const confirmed = slot.confirmed_count ?? 0;
-                  const pending = slot.pending_count ?? 0;
-                  const occupied = confirmed + pending;
-                  const remaining = Math.max(0, maxPart - occupied);
-                  const isFull = occupied >= maxPart;
-
-                  return (
-                    <div
-                      key={slot.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                        opacity: slot.is_available ? 1 : 0.6,
-                      }}
+                  <div>
+                    <p
+                      className="text-xs font-medium uppercase tracking-[0.12em]"
+                      style={{ color: "var(--accent-sage)" }}
                     >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p
-                            className="text-[11px] font-medium uppercase tracking-[0.14em]"
-                            style={{ color: "var(--accent-sage)" }}
-                          >
-                            {slot.course_name}
-                          </p>
-                          <span
-                            className="rounded-full px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.1em]"
-                            style={{
-                              backgroundColor: isFull
-                                ? "var(--accent-rose)"
-                                : "var(--bg-page)",
-                              color: isFull ? "#f7f4ee" : "var(--ink-primary)",
-                              border: "1px solid var(--border-subtle)",
-                            }}
-                          >
-                            {isFull
-                              ? "Lotada"
-                              : `${remaining} vaga${remaining === 1 ? "" : "s"} livre${
-                                  remaining === 1 ? "" : "s"
-                                }`}
-                          </span>
-                        </div>
-
-                        <p className="mt-1 text-sm font-medium">
-                          {formatDatePtBr(slot.schedule_date)}
-                          {slot.start_time
-                            ? ` · ${formatTimeShort(slot.start_time)}${
-                                slot.end_time
-                                  ? ` às ${formatTimeShort(slot.end_time)}`
-                                  : ""
-                              }`
-                            : ""}
-                        </p>
-
-                        <p
-                          className="mt-1 text-xs"
-                          style={{ color: "var(--ink-muted)" }}
-                        >
-                          Confirmados: {confirmed}/{maxPart}
-                          {pending > 0 ? ` · Pendentes: ${pending}` : ""}
-                          {slot.label ? ` · ${slot.label}` : ""}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={busyId === slot.id}
-                        onClick={() =>
-                          handleToggleAvailability(slot.id, slot.is_available)
-                        }
-                        className="rounded-full border px-4 py-1.5 text-xs tracking-[0.12em] uppercase"
-                        style={{
-                          backgroundColor: "var(--bg-page)",
-                          borderColor: "var(--border-subtle)",
-                        }}
+                      {sch.course_name}
+                    </p>
+                    <p className="mt-1 font-serif text-xl">
+                      {formatDatePtBr(sch.schedule_date)}
+                      {sch.start_time
+                        ? ` · ${formatTimeShort(sch.start_time)}`
+                        : ""}
+                      {sch.end_time ? ` às ${formatTimeShort(sch.end_time)}` : ""}
+                    </p>
+                    {sch.label && (
+                      <p
+                        className="text-xs mt-0.5"
+                        style={{ color: "var(--ink-muted)" }}
                       >
-                        {slot.is_available
-                          ? "Disponível (Fechar)"
-                          : "Fechado (Reabrir)"}
-                      </button>
-                    </div>
-                  );
-                })
-              )}
+                        {sch.label}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busyId === sch.id}
+                    onClick={() =>
+                      handleToggleAvailability(sch.id, sch.is_available)
+                    }
+                    className="rounded-full border px-4 py-2 text-xs font-medium tracking-[0.12em] uppercase disabled:opacity-50"
+                    style={{
+                      backgroundColor: sch.is_available
+                        ? "var(--accent-olive)"
+                        : "var(--bg-page)",
+                      borderColor: "var(--border-subtle)",
+                      color: sch.is_available ? "#f7f4ee" : "var(--ink-muted)",
+                    }}
+                  >
+                    {sch.is_available ? "Disponível" : "Indisponível"}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -1035,14 +1053,13 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
-                  Nome do curso ou atendimento
+                  Nome
                 </label>
                 <input
                   type="text"
                   required
                   value={courseName}
                   onChange={(e) => setCourseName(e.target.value)}
-                  placeholder="Ex.: Balanceamento Bioenergético"
                   className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                   style={{
                     backgroundColor: "var(--bg-page)",
@@ -1051,7 +1068,7 @@ export function AdminDashboard({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
                     Valor (R$)
@@ -1060,7 +1077,7 @@ export function AdminDashboard({
                     type="text"
                     value={coursePrice}
                     onChange={(e) => setCoursePrice(e.target.value)}
-                    placeholder="Ex.: 450.00"
+                    placeholder="Ex.: 500 ou vazio"
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                     style={{
                       backgroundColor: "var(--bg-page)",
@@ -1076,10 +1093,8 @@ export function AdminDashboard({
                   <input
                     type="number"
                     min={1}
-                    required
                     value={courseMaxParticipants}
                     onChange={(e) => setCourseMaxParticipants(e.target.value)}
-                    placeholder="Ex.: 12"
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                     style={{
                       backgroundColor: "var(--bg-page)",
@@ -1091,68 +1106,23 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
-                  Foto da experiência
+                  Descrição
                 </label>
-
-                <label
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const droppedFile = e.dataTransfer.files?.[0];
-                    handleImageFile(droppedFile);
-                  }}
-                  className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition hover:opacity-85"
-                  style={{
-                    backgroundColor: "var(--bg-page)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <span className="text-xs font-medium">
-                    Clique para escolher no computador ou arraste a foto aqui
-                  </span>
-                  <span
-                    className="mt-1 text-[11px]"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    JPG, PNG ou WEBP (até 1,5 MB)
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleImageFile(e.target.files?.[0])}
-                  />
-                </label>
-
-                <input
-                  type="text"
-                  value={courseImageUrl}
-                  onChange={(e) => setCourseImageUrl(e.target.value)}
-                  placeholder="Ou cole uma URL https://... ou /imagem.jpg"
-                  className="mt-2 w-full rounded-xl border px-3.5 py-2 text-xs"
+                <textarea
+                  rows={3}
+                  value={courseDescription}
+                  onChange={(e) => setCourseDescription(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                   style={{
                     backgroundColor: "var(--bg-page)",
                     borderColor: "var(--border-subtle)",
                   }}
                 />
-
-                {courseImageUrl.trim() && (
-                  <div
-                    className="mt-2.5 aspect-[4/3] w-full overflow-hidden rounded-xl border"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  >
-                    <img
-                      src={courseImageUrl.trim()}
-                      alt="Prévia da experiência"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                )}
               </div>
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
-                  Link de pagamento (opcional)
+                  Link de pagamento
                 </label>
                 <input
                   type="url"
@@ -1169,18 +1139,24 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
-                  Descrição
+                  Imagem (URL ou upload)
                 </label>
-                <textarea
-                  rows={3}
-                  value={courseDescription}
-                  onChange={(e) => setCourseDescription(e.target.value)}
-                  placeholder="Resumo da proposta, formato ou carga horária"
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                <input
+                  type="text"
+                  value={courseImageUrl}
+                  onChange={(e) => setCourseImageUrl(e.target.value)}
+                  placeholder="https://... ou faça upload abaixo"
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm mb-2"
                   style={{
                     backgroundColor: "var(--bg-page)",
                     borderColor: "var(--border-subtle)",
                   }}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleImageFile(e.target.files?.[0])}
+                  className="text-xs"
                 />
               </div>
 
@@ -1192,79 +1168,52 @@ export function AdminDashboard({
                     borderColor: "var(--border-subtle)",
                   }}
                 >
-                  <p
-                    className="text-[11px] font-medium uppercase tracking-[0.14em]"
-                    style={{ color: "var(--accent-sage)" }}
-                  >
-                    Data e horário inicial (opcional)
+                  <p className="text-[11px] font-medium uppercase tracking-[0.14em]">
+                    Primeira data opcional
                   </p>
-
-                  <div>
-                    <label className="block text-[11px] uppercase tracking-[0.14em] mb-1">
-                      Data
-                    </label>
+                  <input
+                    type="date"
+                    value={courseScheduleDate}
+                    onChange={(e) => setCourseScheduleDate(e.target.value)}
+                    className="w-full rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      backgroundColor: "var(--bg-surface)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
                     <input
-                      type="date"
-                      value={courseScheduleDate}
-                      onChange={(e) => setCourseScheduleDate(e.target.value)}
-                      className="w-full rounded-xl border px-3.5 py-2 text-sm"
+                      type="time"
+                      value={courseStartTime}
+                      onChange={(e) => setCourseStartTime(e.target.value)}
+                      className="w-full rounded-xl border px-3 py-2 text-sm"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    />
+                    <input
+                      type="time"
+                      value={courseEndTime}
+                      onChange={(e) => setCourseEndTime(e.target.value)}
+                      className="w-full rounded-xl border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: "var(--bg-surface)",
                         borderColor: "var(--border-subtle)",
                       }}
                     />
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] uppercase tracking-[0.14em] mb-1">
-                        Início
-                      </label>
-                      <input
-                        type="time"
-                        value={courseStartTime}
-                        onChange={(e) => setCourseStartTime(e.target.value)}
-                        className="w-full rounded-xl border px-3.5 py-2 text-sm"
-                        style={{
-                          backgroundColor: "var(--bg-surface)",
-                          borderColor: "var(--border-subtle)",
-                        }}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] uppercase tracking-[0.14em] mb-1">
-                        Fim
-                      </label>
-                      <input
-                        type="time"
-                        value={courseEndTime}
-                        onChange={(e) => setCourseEndTime(e.target.value)}
-                        className="w-full rounded-xl border px-3.5 py-2 text-sm"
-                        style={{
-                          backgroundColor: "var(--bg-surface)",
-                          borderColor: "var(--border-subtle)",
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] uppercase tracking-[0.14em] mb-1">
-                      Rótulo (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={courseScheduleLabel}
-                      onChange={(e) => setCourseScheduleLabel(e.target.value)}
-                      placeholder="Ex.: Turma de Janeiro"
-                      className="w-full rounded-xl border px-3.5 py-2 text-sm"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    value={courseScheduleLabel}
+                    onChange={(e) => setCourseScheduleLabel(e.target.value)}
+                    placeholder="Rótulo da data (opcional)"
+                    className="w-full rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      backgroundColor: "var(--bg-surface)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  />
                 </div>
               )}
 
@@ -1274,7 +1223,7 @@ export function AdminDashboard({
                   checked={courseIsActive}
                   onChange={(e) => setCourseIsActive(e.target.checked)}
                 />
-                Exibir na plataforma
+                Ativo no site
               </label>
 
               <button
@@ -1286,94 +1235,67 @@ export function AdminDashboard({
                   color: "#f7f4ee",
                 }}
               >
-                {savingCourse
-                  ? "Salvando..."
-                  : editingCourseId
-                  ? "Salvar alterações"
-                  : "Cadastrar experiência"}
+                {savingCourse ? "Salvando..." : "Salvar experiência"}
               </button>
             </form>
 
             <div className="lg:col-span-7 space-y-3">
               <h2 className="font-serif text-2xl mb-2">
-                Cursos e atendimentos cadastrados
+                Experiências cadastradas
               </h2>
 
               {courses.map((course) => (
                 <div
                   key={course.id}
-                  className="rounded-xl border p-4 space-y-2"
+                  className="rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-subtle)",
-                    opacity: course.is_active ? 1 : 0.65,
                   }}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3.5">
-                      {course.image_url && (
-                        <img
-                          src={course.image_url}
-                          alt={course.name}
-                          className="h-16 w-20 shrink-0 rounded-lg object-cover border"
-                          style={{ borderColor: "var(--border-subtle)" }}
-                        />
-                      )}
-                      <div>
-                        <p className="font-serif text-xl">{course.name}</p>
-                        <p
-                          className="text-sm font-medium"
-                          style={{ color: "var(--accent-olive)" }}
-                        >
-                          {formatBrl(course.price)}{" "}
-                          <span
-                            className="text-xs font-normal"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            · até {course.maximum_participants ?? 20} participantes ·{" "}
-                            {course.is_active ? "Ativo" : "Inativo"}
-                          </span>
-                        </p>
-                      </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-serif text-xl">{course.name}</h3>
+                      <span
+                        className="rounded-full border px-2.5 py-0.5 text-[10px] uppercase tracking-[0.12em]"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          color: course.is_active
+                            ? "var(--accent-olive)"
+                            : "var(--ink-muted)",
+                        }}
+                      >
+                        {course.is_active ? "Ativo" : "Inativo"}
+                      </span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => startEditCourse(course)}
-                      className="rounded-full border px-4 py-1.5 text-xs tracking-[0.12em] uppercase"
-                      style={{
-                        backgroundColor: "var(--bg-page)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      Editar
-                    </button>
+                    <p className="text-sm mt-1">{formatBrl(course.price)}</p>
+                    {course.description && (
+                      <p
+                        className="text-xs mt-1"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        {course.description}
+                      </p>
+                    )}
                   </div>
 
-                  {course.description && (
-                    <p
-                      className="text-xs leading-relaxed"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {course.description}
-                    </p>
-                  )}
-
-                  {course.payment_link && (
-                    <p
-                      className="text-xs truncate"
-                      style={{ color: "var(--accent-sage)" }}
-                    >
-                      Pagamento: {course.payment_link}
-                    </p>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => startEditCourse(course)}
+                    className="rounded-full border px-4 py-2 text-xs font-medium tracking-[0.12em] uppercase"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    Editar
+                  </button>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* ABA 4: USUÁRIOS (APENAS PARA ADMIN) */}
+        {/* ABA 4: USUÁRIOS */}
         {activeTab === "users" && canManageUsers && (
           <div className="grid gap-8 lg:grid-cols-12">
             <form
@@ -1384,7 +1306,7 @@ export function AdminDashboard({
                 borderColor: "var(--border-subtle)",
               }}
             >
-              <h2 className="font-serif text-2xl">Criar usuário e senha</h2>
+              <h2 className="font-serif text-2xl">Novo usuário</h2>
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
@@ -1395,7 +1317,6 @@ export function AdminDashboard({
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="Ex.: ana ou suporte"
                   className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                   style={{
                     backgroundColor: "var(--bg-page)",
@@ -1411,10 +1332,8 @@ export function AdminDashboard({
                 <input
                   type="password"
                   required
-                  minLength={4}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo 4 caracteres"
                   className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                   style={{
                     backgroundColor: "var(--bg-page)",
@@ -1425,21 +1344,19 @@ export function AdminDashboard({
 
               <div>
                 <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
-                  Nível de acesso
+                  Perfil
                 </label>
                 <select
                   value={newUserRole}
-                  onChange={(e) =>
-                    setNewUserRole(e.target.value === "admin" ? "admin" : "staff")
-                  }
+                  onChange={(e) => setNewUserRole(e.target.value as AdminRole)}
                   className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
                   style={{
                     backgroundColor: "var(--bg-page)",
                     borderColor: "var(--border-subtle)",
                   }}
                 >
-                  <option value="staff">Equipe (gerencia inscrições, agenda e cursos)</option>
-                  <option value="admin">Administrador (acesso completo + cria usuários)</option>
+                  <option value="staff">Equipe</option>
+                  <option value="admin">Admin</option>
                 </select>
               </div>
 
@@ -1459,57 +1376,39 @@ export function AdminDashboard({
             <div className="lg:col-span-7 space-y-3">
               <h2 className="font-serif text-2xl mb-2">Usuários cadastrados</h2>
 
-              {adminUsers.length === 0 ? (
-                <p
-                  className="font-serif text-lg italic"
-                  style={{ color: "var(--ink-muted)" }}
+              {adminUsers.map((u) => (
+                <div
+                  key={u.id}
+                  className="rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
                 >
-                  Nenhum usuário salvo na tabela ainda. Os 2 administradores principais já podem entrar e criar os usuários aqui ao lado.
-                </p>
-              ) : (
-                adminUsers.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
+                  <div>
+                    <p className="font-medium text-sm">@{u.username}</p>
+                    <p
+                      className="text-xs uppercase tracking-[0.12em] mt-0.5"
+                      style={{ color: "var(--ink-muted)" }}
+                    >
+                      {u.role === "admin" ? "Admin" : "Equipe"} ·{" "}
+                      {u.is_active ? "Ativo" : "Inativo"}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busyId === u.id}
+                    onClick={() => handleToggleUserStatus(u.id, u.is_active)}
+                    className="rounded-full border px-4 py-2 text-xs font-medium tracking-[0.12em] uppercase disabled:opacity-50"
                     style={{
-                      backgroundColor: "var(--bg-surface)",
                       borderColor: "var(--border-subtle)",
-                      opacity: u.is_active ? 1 : 0.6,
                     }}
                   >
-                    <div>
-                      <p className="text-sm font-medium">
-                        @{u.username}{" "}
-                        <span
-                          className="ml-1 text-xs font-normal"
-                          style={{ color: "var(--accent-sage)" }}
-                        >
-                          · {u.role === "admin" ? "Administrador" : "Equipe"}
-                        </span>
-                      </p>
-                      <p
-                        className="text-xs"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {u.is_active ? "Ativo" : "Desativado"}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={busyId === u.id}
-                      onClick={() => handleToggleUserStatus(u.id, u.is_active)}
-                      className="rounded-full border px-4 py-1.5 text-xs tracking-[0.12em] uppercase"
-                      style={{
-                        backgroundColor: "var(--bg-page)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      {u.is_active ? "Desativar" : "Ativar"}
-                    </button>
-                  </div>
-                ))
-              )}
+                    {u.is_active ? "Desativar" : "Ativar"}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
