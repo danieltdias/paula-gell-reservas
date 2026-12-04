@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import { upsertLandingContent } from "@/app/actions/admin";
 import {
   DEFAULT_LANDING_CONTENT,
-  LandingPageContent,
-  upsertLandingContent,
-} from "@/app/actions/admin";
+  type LandingPageContent,
+} from "@/lib/landing-content";
 
 interface LandingPageEditorProps {
   initialContent: LandingPageContent;

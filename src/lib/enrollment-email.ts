@@ -96,7 +96,7 @@ export async function sendEnrollmentEmails(
     </div>
   `;
 
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     resend.emails.send({
       from,
       to: [payload.participantEmail],
@@ -110,6 +110,14 @@ export async function sendEnrollmentEmails(
           subject: `[Admin] ${actionTitle}: ${payload.participantName} — ${payload.courseName}`,
           html: adminHtml,
         })
-      : Promise.resolve(),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      console.error(`[Resend] Falha na chamada ${index}:`, result.reason);
+    } else if (result.value && "error" in result.value && result.value.error) {
+      console.error(`[Resend] Erro retornado pela API ${index}:`, result.value.error);
+    }
+  });
 }
