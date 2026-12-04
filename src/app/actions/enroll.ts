@@ -85,6 +85,7 @@ export async function submitEnrollment(input: EnrollInput) {
 
     const consentTimestamp = new Date().toISOString();
 
+    // 1. Busca ou cria/atualiza o participante pelo e-mail (permite usar o mesmo e-mail em vários cursos)
     const { data: existingParticipant, error: findError } = await supabase
       .from("participants")
       .select("id")
@@ -145,6 +146,43 @@ export async function submitEnrollment(input: EnrollInput) {
 
     const paymentStatus = isBalanceamento ? "not_required" : "pending";
 
+    // 2. Verifica se já existe inscrição desse participante NESTE curso específico
+    const { data: existingEnrollment } = await supabase
+      .from("enrollments")
+      .select("id")
+      .eq("participant_id", participantId)
+      .eq("course_id", input.courseId)
+      .maybeSingle();
+
+    if (existingEnrollment?.id) {
+      const { error: updateEnrollmentError } = await supabase
+        .from("enrollments")
+        .update({
+          schedule_id: input.scheduleId || null,
+          status: "PENDENTE",
+          payment_status: paymentStatus,
+          agreed_price: agreedPrice,
+          notes: input.notes?.trim() || null,
+        })
+        .eq("id", existingEnrollment.id);
+
+      if (updateEnrollmentError) {
+        return {
+          ok: false,
+          error: `Erro ao atualizar inscrição: ${updateEnrollmentError.message}`,
+        };
+      }
+
+      return {
+        ok: true,
+        enrollmentId: existingEnrollment.id,
+        message: isBalanceamento
+          ? "Solicitação atualizada! Paula confirmará seu horário e você receberá o aviso por WhatsApp."
+          : "Solicitação atualizada! Assim que Paula confirmar sua vaga, você receberá o link de pagamento por WhatsApp.",
+      };
+    }
+
+    // 3. Caso seja um novo curso para esse mesmo e-mail, cria uma nova inscrição
     const { data: enrollment, error: enrollmentError } = await supabase
       .from("enrollments")
       .insert({
