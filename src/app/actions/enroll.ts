@@ -110,13 +110,12 @@ export async function submitEnrollment(
       id: string;
       name: string;
       price?: number | string | null;
-      base_price?: number | string | null;
     } | null = null;
 
     if (input.courseId) {
       const { data: byId } = await supabase
         .from("courses")
-        .select("id, name, price, base_price")
+        .select("id, name, price")
         .eq("id", input.courseId)
         .maybeSingle();
 
@@ -128,7 +127,7 @@ export async function submitEnrollment(
     if (!courseRecord) {
       const { data: byName } = await supabase
         .from("courses")
-        .select("id, name, price, base_price")
+        .select("id, name, price")
         .ilike("name", courseTitle)
         .limit(1)
         .maybeSingle();
@@ -151,7 +150,7 @@ export async function submitEnrollment(
           registration_end: today,
           is_active: true,
         })
-        .select("id, name, price, base_price")
+        .select("id, name, price")
         .single();
 
       if (createCourseError || !createdCourse) {
@@ -224,7 +223,7 @@ export async function submitEnrollment(
     }
 
     // 4. Calcula valor de referência do curso
-    const rawPrice = courseRecord.price ?? courseRecord.base_price ?? null;
+    const rawPrice = courseRecord.price ?? null;
     const numericPrice =
       rawPrice !== null && rawPrice !== undefined && !Number.isNaN(Number(rawPrice))
         ? Number(rawPrice)
