@@ -2,6 +2,10 @@
 
 import { createClient } from "@supabase/supabase-js";
 
+const FALLBACK_SUPABASE_URL = "https://tdxafnsnvvqmghlumazy.supabase.co";
+const FALLBACK_SUPABASE_KEY =
+  "sb_publishable_dgtNCqjTGfktdXanoMubOQ_AkuhsBb2";
+
 export interface EnrollInput {
   courseId: string;
   courseTitle: string;
@@ -12,14 +16,21 @@ export interface EnrollInput {
   notes?: string;
 }
 
+function cleanEnv(value: string | undefined): string {
+  if (!value) return "";
+  return value.trim().replace(/^["']|["']$/g, "");
+}
+
 function getSupabaseServerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const envUrl = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const url = envUrl.startsWith("http") ? envUrl : FALLBACK_SUPABASE_URL;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    FALLBACK_SUPABASE_KEY;
 
   return createClient(url, key, {
-    auth: { persistSession: false },
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 
