@@ -17,6 +17,35 @@ export interface AuthenticatedAdminSession {
   role: AdminRole;
 }
 
+export interface LandingPageContent {
+  hero_title: string;
+  hero_subtitle: string;
+  essencia_title: string;
+  essencia_text: string;
+  quem_sou_title: string;
+  quem_sou_text: string;
+  experiencias_intro: string;
+  inscricao_intro: string;
+  default_course_description: string;
+}
+
+export const DEFAULT_LANDING_CONTENT: LandingPageContent = {
+  hero_title: "Paula Gell",
+  hero_subtitle: "Método Essência — Experiências, jornadas e atendimentos.",
+  essencia_title: "Essência",
+  essencia_text:
+    "Um espaço de escuta, consciência e reconexão com o que é essencial.",
+  quem_sou_title: "Quem Sou",
+  quem_sou_text:
+    "Conheça a trajetória e a abordagem por trás do Método Essência.",
+  experiencias_intro:
+    "Escolha uma experiência, jornada ou atendimento disponível e veja as datas abertas.",
+  inscricao_intro:
+    "Preencha seus dados para solicitar sua vaga. Após a confirmação, você receberá as orientações por WhatsApp.",
+  default_course_description:
+    "Experiência conduzida por Paula Gell dentro do Método Essência.",
+};
+
 interface FallbackCredential {
   username: string;
   password: string;
@@ -512,5 +541,85 @@ export async function upsertCourse(input: {
 
   revalidatePath("/admin");
   revalidatePath("/");
+  return { ok: true };
+}
+
+export async function getLandingContent(): Promise<LandingPageContent> {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from("site_content")
+      .select(
+        "hero_title, hero_subtitle, essencia_title, essencia_text, quem_sou_title, quem_sou_text, experiencias_intro, inscricao_intro, default_course_description"
+      )
+      .eq("id", "main")
+      .maybeSingle();
+
+    if (error || !data) {
+      return DEFAULT_LANDING_CONTENT;
+    }
+
+    return {
+      hero_title: data.hero_title ?? DEFAULT_LANDING_CONTENT.hero_title,
+      hero_subtitle: data.hero_subtitle ?? DEFAULT_LANDING_CONTENT.hero_subtitle,
+      essencia_title: data.essencia_title ?? DEFAULT_LANDING_CONTENT.essencia_title,
+      essencia_text: data.essencia_text ?? DEFAULT_LANDING_CONTENT.essencia_text,
+      quem_sou_title: data.quem_sou_title ?? DEFAULT_LANDING_CONTENT.quem_sou_title,
+      quem_sou_text: data.quem_sou_text ?? DEFAULT_LANDING_CONTENT.quem_sou_text,
+      experiencias_intro:
+        data.experiencias_intro ?? DEFAULT_LANDING_CONTENT.experiencias_intro,
+      inscricao_intro:
+        data.inscricao_intro ?? DEFAULT_LANDING_CONTENT.inscricao_intro,
+      default_course_description:
+        data.default_course_description ??
+        DEFAULT_LANDING_CONTENT.default_course_description,
+    };
+  } catch {
+    return DEFAULT_LANDING_CONTENT;
+  }
+}
+
+export async function upsertLandingContent(input: LandingPageContent) {
+  const session = await getAuthenticatedAdminSession();
+  if (!session) {
+    return { ok: false, error: "Sessão expirada. Faça login novamente." };
+  }
+
+  if (session.role !== "admin") {
+    return {
+      ok: false,
+      error: "Apenas administradores podem modificar a página inicial.",
+    };
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const payload = {
+    id: "main",
+    hero_title: input.hero_title.trim() || DEFAULT_LANDING_CONTENT.hero_title,
+    hero_subtitle: input.hero_subtitle.trim(),
+    essencia_title:
+      input.essencia_title.trim() || DEFAULT_LANDING_CONTENT.essencia_title,
+    essencia_text: input.essencia_text.trim(),
+    quem_sou_title:
+      input.quem_sou_title.trim() || DEFAULT_LANDING_CONTENT.quem_sou_title,
+    quem_sou_text: input.quem_sou_text.trim(),
+    experiencias_intro: input.experiencias_intro.trim(),
+    inscricao_intro: input.inscricao_intro.trim(),
+    default_course_description:
+      input.default_course_description.trim() ||
+      DEFAULT_LANDING_CONTENT.default_course_description,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("site_content")
+    .upsert(payload, { onConflict: "id" });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/admin");
   return { ok: true };
 }

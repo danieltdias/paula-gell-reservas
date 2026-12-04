@@ -1,19 +1,27 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
+import { sendEnrollmentEmails } from "@/lib/enrollment-email";
 
 const FALLBACK_SUPABASE_URL = "https://tdxafnsnvvqmghlumazy.supabase.co";
 const FALLBACK_SUPABASE_KEY =
   "sb_publishable_dgtNCqjTGfktdXanoMubOQ_AkuhsBb2";
 
-export interface EnrollInput {
-  courseId: string;
+export interface SubmitEnrollmentInput {
+  courseId?: string | null;
   courseTitle: string;
   scheduleId?: string | null;
   fullName: string;
   email: string;
   phone: string;
   notes?: string;
+}
+
+export interface SubmitEnrollmentResult {
+  ok: boolean;
+  message?: string;
+  error?: string;
 }
 
 function cleanEnv(value: string | undefined): string {
@@ -34,186 +42,277 @@ function getSupabaseServerClient() {
   });
 }
 
-function extractNumericPrice(courseRow: Record<string, unknown> | null): number {
-  if (!courseRow) return 0;
+function toSlug(text: string): string {
+  const base = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
-  if (typeof courseRow.price === "number" && !Number.isNaN(courseRow.price)) {
-    return courseRow.price;
-  }
-
-  if (
-    typeof courseRow.price_cents === "number" &&
-    !Number.isNaN(courseRow.price_cents)
-  ) {
-    return courseRow.price_cents / 100;
-  }
-
-  if (typeof courseRow.price === "string" && courseRow.price.trim().length > 0) {
-    const parsed = Number(courseRow.price.replace(",", "."));
-    if (!Number.isNaN(parsed)) {
-      return parsed;
-    }
-  }
-
-  return 0;
+  return base || `experiencia-${Date.now()}`;
 }
 
-export async function submitEnrollment(input: EnrollInput) {
+function getTodayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatScheduleText(schedule: {
+  schedule_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  label?: string | null;
+} | null): string | null {
+  if (!schedule) return null;
+
+  const datePart = schedule.schedule_date
+    ? (() => {
+        const [y, m, d] = String(schedule.schedule_date).split("-");
+        return y && m && d ? `${d}/${m}/${y}` : String(schedule.schedule_date);
+      })()
+    : "";
+
+  const timePart =
+    schedule.start_time && schedule.end_time
+      ? `${String(schedule.start_time).slice(0, 5)} às ${String(schedule.end_time).slice(0, 5)}`
+      : schedule.start_time
+      ? `${String(schedule.start_time).slice(0, 5)}`
+      : "";
+
+  const pieces = [datePart, timePart, schedule.label?.trim() || ""].filter(
+    Boolean
+  );
+
+  return pieces.length > 0 ? pieces.join(" · ") : null;
+}
+
+export async function submitEnrollment(
+  input: SubmitEnrollmentInput
+): Promise<SubmitEnrollmentResult> {
+  const fullName = input.fullName.trim();
+  const email = input.email.trim().toLowerCase();
+  const phone = input.phone.trim();
+  const notes = input.notes?.trim() || null;
+  const courseTitle = input.courseTitle.trim();
+
+  if (!fullName || !email || !phone || !courseTitle) {
+    return {
+      ok: false,
+      error: "Preencha nome completo, e-mail, WhatsApp e experiência.",
+    };
+  }
+
   try {
     const supabase = getSupabaseServerClient();
 
-    const fullName = input.fullName.trim();
-    const email = input.email.trim().toLowerCase();
-    const phone = input.phone.trim();
+    // 1. Localiza ou cria o curso/experiência
+    let courseRecord: {
+      id: string;
+      name: string;
+      price?: number | string | null;
+      base_price?: number | string | null;
+    } | null = null;
 
-    if (!fullName || !email || !phone || !input.courseId) {
-      return {
-        ok: false,
-        error: "Preencha nome, e-mail, WhatsApp e escolha uma experiência.",
-      };
+    if (input.courseId) {
+      const { data: byId } = await supabase
+        .from("courses")
+        .select("id, name, price, base_price")
+        .eq("id", input.courseId)
+        .maybeSingle();
+
+      if (byId) {
+        courseRecord = byId;
+      }
     }
 
-    const { data: courseRow } = await supabase
-      .from("courses")
-      .select("*")
-      .eq("id", input.courseId)
-      .maybeSingle();
+    if (!courseRecord) {
+      const { data: byName } = await supabase
+        .from("courses")
+        .select("id, name, price, base_price")
+        .ilike("name", courseTitle)
+        .limit(1)
+        .maybeSingle();
 
-    const agreedPrice = extractNumericPrice(
-      (courseRow as Record<string, unknown> | null) || null
-    );
+      if (byName) {
+        courseRecord = byName;
+      }
+    }
 
-    const consentTimestamp = new Date().toISOString();
+    if (!courseRecord) {
+      const today = getTodayIsoDate();
+      const { data: createdCourse, error: createCourseError } = await supabase
+        .from("courses")
+        .insert({
+          name: courseTitle,
+          slug: toSlug(courseTitle),
+          start_date: today,
+          end_date: today,
+          registration_start: today,
+          registration_end: today,
+          is_active: true,
+        })
+        .select("id, name, price, base_price")
+        .single();
 
-    // 1. Busca ou cria/atualiza o participante pelo e-mail (permite usar o mesmo e-mail em vários cursos)
-    const { data: existingParticipant, error: findError } = await supabase
+      if (createCourseError || !createdCourse) {
+        return {
+          ok: false,
+          error:
+            createCourseError?.message ||
+            "Não foi possível vincular a experiência selecionada.",
+        };
+      }
+
+      courseRecord = createdCourse;
+    }
+
+    // 2. Busca informações do horário selecionado (se houver)
+    let scheduleLabel: string | null = null;
+    let validScheduleId: string | null = null;
+
+    if (input.scheduleId) {
+      const { data: scheduleRow } = await supabase
+        .from("course_schedules")
+        .select("id, schedule_date, start_time, end_time, label")
+        .eq("id", input.scheduleId)
+        .maybeSingle();
+
+      if (scheduleRow) {
+        validScheduleId = scheduleRow.id;
+        scheduleLabel = formatScheduleText(scheduleRow);
+      }
+    }
+
+    // 3. Localiza ou cria o participante pelo e-mail
+    let participantId: string;
+    const { data: existingParticipant } = await supabase
       .from("participants")
       .select("id")
       .eq("email", email)
       .maybeSingle();
 
-    if (findError) {
-      return {
-        ok: false,
-        error: `Erro ao consultar participante: ${findError.message}`,
-      };
-    }
-
-    let participantId = existingParticipant?.id;
-
-    if (!participantId) {
-      const { data: newParticipant, error: insertParticipantError } =
-        await supabase
-          .from("participants")
-          .insert({
-            full_name: fullName,
-            email,
-            phone,
-            privacy_consent_at: consentTimestamp,
-          })
-          .select("id")
-          .single();
-
-      if (insertParticipantError) {
-        return {
-          ok: false,
-          error: `Erro ao cadastrar participante: ${insertParticipantError.message}`,
-        };
-      }
-
-      participantId = newParticipant.id;
-    } else {
-      const { error: updateParticipantError } = await supabase
+    if (existingParticipant?.id) {
+      participantId = existingParticipant.id;
+      await supabase
         .from("participants")
         .update({
           full_name: fullName,
           phone,
-          privacy_consent_at: consentTimestamp,
         })
         .eq("id", participantId);
+    } else {
+      const { data: newParticipant, error: participantError } = await supabase
+        .from("participants")
+        .insert({
+          full_name: fullName,
+          email,
+          phone,
+        })
+        .select("id")
+        .single();
 
-      if (updateParticipantError) {
+      if (participantError || !newParticipant?.id) {
         return {
           ok: false,
-          error: `Erro ao atualizar participante: ${updateParticipantError.message}`,
+          error:
+            participantError?.message ||
+            "Não foi possível cadastrar seus dados de participante.",
         };
       }
+
+      participantId = newParticipant.id;
     }
 
-    const isBalanceamento = input.courseTitle
-      .toLowerCase()
-      .includes("balanceamento");
+    // 4. Calcula valor de referência do curso
+    const rawPrice = courseRecord.price ?? courseRecord.base_price ?? null;
+    const numericPrice =
+      rawPrice !== null && rawPrice !== undefined && !Number.isNaN(Number(rawPrice))
+        ? Number(rawPrice)
+        : null;
 
-    const paymentStatus = isBalanceamento ? "not_required" : "pending";
-
-    // 2. Verifica se já existe inscrição desse participante NESTE curso específico
+    // 5. Verifica se já existe inscrição do participante NESTE MESMO curso
+    // (permite que o mesmo e-mail se inscreva em vários cursos diferentes)
     const { data: existingEnrollment } = await supabase
       .from("enrollments")
       .select("id")
       .eq("participant_id", participantId)
-      .eq("course_id", input.courseId)
+      .eq("course_id", courseRecord.id)
       .maybeSingle();
 
+    let isUpdate = false;
+
     if (existingEnrollment?.id) {
-      const { error: updateEnrollmentError } = await supabase
+      isUpdate = true;
+      const { error: updateError } = await supabase
         .from("enrollments")
         .update({
-          schedule_id: input.scheduleId || null,
+          schedule_id: validScheduleId,
           status: "PENDENTE",
-          payment_status: paymentStatus,
-          agreed_price: agreedPrice,
-          notes: input.notes?.trim() || null,
+          agreed_price: numericPrice,
+          notes,
         })
         .eq("id", existingEnrollment.id);
 
-      if (updateEnrollmentError) {
+      if (updateError) {
         return {
           ok: false,
-          error: `Erro ao atualizar inscrição: ${updateEnrollmentError.message}`,
+          error:
+            updateError.message ||
+            "Não foi possível atualizar sua solicitação de inscrição.",
         };
       }
-
-      return {
-        ok: true,
-        enrollmentId: existingEnrollment.id,
-        message: isBalanceamento
-          ? "Solicitação atualizada! Paula confirmará seu horário e você receberá o aviso por WhatsApp."
-          : "Solicitação atualizada! Assim que Paula confirmar sua vaga, você receberá o link de pagamento por WhatsApp.",
-      };
-    }
-
-    // 3. Caso seja um novo curso para esse mesmo e-mail, cria uma nova inscrição
-    const { data: enrollment, error: enrollmentError } = await supabase
-      .from("enrollments")
-      .insert({
+    } else {
+      const { error: insertError } = await supabase.from("enrollments").insert({
         participant_id: participantId,
-        course_id: input.courseId,
-        schedule_id: input.scheduleId || null,
+        course_id: courseRecord.id,
+        schedule_id: validScheduleId,
         status: "PENDENTE",
-        payment_status: paymentStatus,
-        agreed_price: agreedPrice,
-        notes: input.notes?.trim() || null,
-      })
-      .select("id")
-      .single();
+        payment_status: "pending",
+        agreed_price: numericPrice,
+        notes,
+      });
 
-    if (enrollmentError) {
-      return {
-        ok: false,
-        error: `Erro ao registrar inscrição: ${enrollmentError.message}`,
-      };
+      if (insertError) {
+        return {
+          ok: false,
+          error:
+            insertError.message || "Não foi possível registrar sua inscrição.",
+        };
+      }
     }
+
+    // 6. Dispara e-mails de confirmação/aviso sem bloquear a resposta em caso de falha externa
+    try {
+      await sendEnrollmentEmails({
+        participantName: fullName,
+        participantEmail: email,
+        participantPhone: phone,
+        courseName: courseRecord.name || courseTitle,
+        scheduleLabel,
+        agreedPrice: numericPrice,
+        notes,
+        isUpdate,
+      });
+    } catch {
+      // Falha no envio de e-mail não impede a conclusão da inscrição
+    }
+
+    revalidatePath("/");
+    revalidatePath("/admin");
 
     return {
       ok: true,
-      enrollmentId: enrollment.id,
-      message: isBalanceamento
-        ? "Solicitação enviada! Paula confirmará seu horário e você receberá o aviso por WhatsApp."
-        : "Solicitação enviada! Assim que Paula confirmar sua vaga, você receberá o link de pagamento por WhatsApp.",
+      message: isUpdate
+        ? "Sua solicitação para esta experiência foi atualizada! Enviamos um e-mail com os detalhes e os próximos passos."
+        : "Solicitação recebida com sucesso! Enviamos um e-mail de confirmação e entraremos em contato pelo WhatsApp.",
     };
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Erro inesperado ao enviar inscrição.";
-    return { ok: false, error: message };
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Erro inesperado ao processar sua inscrição.",
+    };
   }
 }

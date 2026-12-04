@@ -150,6 +150,7 @@ export function EnrollmentForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setFeedback(null);
 
     if (!activeCourse) {
@@ -171,35 +172,46 @@ export function EnrollmentForm({
     }
 
     setSubmitting(true);
-    const res = await submitEnrollment({
-      courseId: activeCourse.id,
-      courseTitle: activeCourseTitle,
-      scheduleId: scheduleId || null,
-      fullName,
-      email,
-      phone,
-      notes,
-    });
-    setSubmitting(false);
+    try {
+      const res = await submitEnrollment({
+        courseId: activeCourse.id,
+        courseTitle: activeCourseTitle,
+        scheduleId: scheduleId || null,
+        fullName,
+        email,
+        phone,
+        notes,
+      });
 
-    if (!res.ok) {
+      if (!res || !res.ok) {
+        setFeedback({
+          type: "error",
+          text: res?.error || "Não foi possível enviar sua inscrição.",
+        });
+        return;
+      }
+
+      setFeedback({
+        type: "success",
+        text: res.message || "Solicitação enviada com sucesso!",
+      });
+      setFullName("");
+      setEmail("");
+      setPhone("");
+      setNotes("");
+      setScheduleId("");
+      setSelectedDay("");
+    } catch (err) {
       setFeedback({
         type: "error",
-        text: res.error || "Não foi possível enviar.",
+        text:
+          err instanceof Error && err.message
+            ? `Erro ao enviar: ${err.message}`
+            : "A requisição demorou ou falhou no servidor. Tente novamente em instantes.",
       });
-      return;
+    } finally {
+      setSubmitting(false);
     }
-
-    setFeedback({
-      type: "success",
-      text: res.message || "Solicitação enviada com sucesso!",
-    });
-    setFullName("");
-    setEmail("");
-    setPhone("");
-    setNotes("");
-    setScheduleId("");
-    setSelectedDay("");
   }
 
   return (
@@ -305,9 +317,7 @@ export function EnrollmentForm({
                     <div className="text-sm font-medium">
                       {item.label || formatDatePtBr(item.schedule_date)}
                     </div>
-                    <div
-                      className="text-xs mt-0.5 opacity-80"
-                    >
+                    <div className="text-xs mt-0.5 opacity-80">
                       {formatDatePtBr(item.schedule_date)}
                       {timeText ? ` · ${timeText}` : ""}
                     </div>
