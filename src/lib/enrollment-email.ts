@@ -44,6 +44,10 @@ export async function sendEnrollmentEmails(
   const from = cleanEnv(process.env.EMAIL_FROM);
 
   if (!apiKey || !from) {
+    console.warn("[Resend] Falta RESEND_API_KEY ou EMAIL_FROM.", {
+      hasApiKey: Boolean(apiKey),
+      hasFrom: Boolean(from),
+    });
     return;
   }
 
@@ -115,9 +119,11 @@ export async function sendEnrollmentEmails(
 
   results.forEach((result, index) => {
     if (result.status === "rejected") {
-      console.error(`[Resend] Falha na chamada ${index}:`, result.reason);
+      console.error(`[Resend] Erro na chamada ${index}:`, result.reason);
     } else if (result.value && "error" in result.value && result.value.error) {
-      console.error(`[Resend] Erro retornado pela API ${index}:`, result.value.error);
+      console.error(`[Resend] API recusou envio ${index}:`, result.value.error);
+    } else {
+      console.log(`[Resend] Envio ${index} OK.`);
     }
   });
 }
