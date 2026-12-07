@@ -283,6 +283,7 @@ export function AdminDashboard({
     setSavingLanding(true);
 
     const res = await upsertLandingContent({
+      ...DEFAULT_LANDING_CONTENT,
       hero_title: heroTitle,
       hero_subtitle: heroSubtitle,
       essencia_title: essenciaTitle,

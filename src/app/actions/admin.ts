@@ -551,9 +551,7 @@ export async function getLandingContent(): Promise<LandingPageContent> {
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from("site_content")
-      .select(
-        "hero_title, hero_subtitle, essencia_title, essencia_text, quem_sou_title, quem_sou_text, experiencias_intro, inscricao_intro, default_course_description"
-      )
+      .select("*")
       .eq("id", "main")
       .maybeSingle();
 
@@ -561,20 +559,51 @@ export async function getLandingContent(): Promise<LandingPageContent> {
       return DEFAULT_LANDING_CONTENT;
     }
 
+    const extra =
+      data.full_config && typeof data.full_config === "object"
+        ? (data.full_config as Partial<LandingPageContent>)
+        : {};
+
     return {
-      hero_title: data.hero_title ?? DEFAULT_LANDING_CONTENT.hero_title,
-      hero_subtitle: data.hero_subtitle ?? DEFAULT_LANDING_CONTENT.hero_subtitle,
-      essencia_title: data.essencia_title ?? DEFAULT_LANDING_CONTENT.essencia_title,
-      essencia_text: data.essencia_text ?? DEFAULT_LANDING_CONTENT.essencia_text,
-      quem_sou_title: data.quem_sou_title ?? DEFAULT_LANDING_CONTENT.quem_sou_title,
-      quem_sou_text: data.quem_sou_text ?? DEFAULT_LANDING_CONTENT.quem_sou_text,
+      ...DEFAULT_LANDING_CONTENT,
+      ...extra,
+      hero_title:
+        data.hero_title ?? extra.hero_title ?? DEFAULT_LANDING_CONTENT.hero_title,
+      hero_subtitle:
+        data.hero_subtitle ??
+        extra.hero_subtitle ??
+        DEFAULT_LANDING_CONTENT.hero_subtitle,
+      essencia_title:
+        data.essencia_title ??
+        extra.essencia_title ??
+        DEFAULT_LANDING_CONTENT.essencia_title,
+      essencia_text:
+        data.essencia_text ??
+        extra.essencia_text ??
+        DEFAULT_LANDING_CONTENT.essencia_text,
+      quem_sou_title:
+        data.quem_sou_title ??
+        extra.quem_sou_title ??
+        DEFAULT_LANDING_CONTENT.quem_sou_title,
+      quem_sou_text:
+        data.quem_sou_text ??
+        extra.quem_sou_text ??
+        DEFAULT_LANDING_CONTENT.quem_sou_text,
       experiencias_intro:
-        data.experiencias_intro ?? DEFAULT_LANDING_CONTENT.experiencias_intro,
+        data.experiencias_intro ??
+        extra.experiencias_intro ??
+        DEFAULT_LANDING_CONTENT.experiencias_intro,
       inscricao_intro:
-        data.inscricao_intro ?? DEFAULT_LANDING_CONTENT.inscricao_intro,
+        data.inscricao_intro ??
+        extra.inscricao_intro ??
+        DEFAULT_LANDING_CONTENT.inscricao_intro,
       default_course_description:
         data.default_course_description ??
+        extra.default_course_description ??
         DEFAULT_LANDING_CONTENT.default_course_description,
+      custom_blocks: Array.isArray(extra.custom_blocks)
+        ? extra.custom_blocks
+        : [],
     };
   } catch {
     return DEFAULT_LANDING_CONTENT;
@@ -594,22 +623,34 @@ export async function upsertLandingContent(input: LandingPageContent) {
     };
   }
 
+  const merged: LandingPageContent = {
+    ...DEFAULT_LANDING_CONTENT,
+    ...input,
+    brand_name: input.brand_name?.trim() || DEFAULT_LANDING_CONTENT.brand_name,
+    hero_title: input.hero_title?.trim() || DEFAULT_LANDING_CONTENT.hero_title,
+    essencia_title:
+      input.essencia_title?.trim() || DEFAULT_LANDING_CONTENT.essencia_title,
+    quem_sou_title:
+      input.quem_sou_title?.trim() || DEFAULT_LANDING_CONTENT.quem_sou_title,
+    default_course_description:
+      input.default_course_description?.trim() ||
+      DEFAULT_LANDING_CONTENT.default_course_description,
+    custom_blocks: Array.isArray(input.custom_blocks) ? input.custom_blocks : [],
+  };
+
   const supabase = getSupabaseAdminClient();
   const payload = {
     id: "main",
-    hero_title: input.hero_title.trim() || DEFAULT_LANDING_CONTENT.hero_title,
-    hero_subtitle: input.hero_subtitle.trim(),
-    essencia_title:
-      input.essencia_title.trim() || DEFAULT_LANDING_CONTENT.essencia_title,
-    essencia_text: input.essencia_text.trim(),
-    quem_sou_title:
-      input.quem_sou_title.trim() || DEFAULT_LANDING_CONTENT.quem_sou_title,
-    quem_sou_text: input.quem_sou_text.trim(),
-    experiencias_intro: input.experiencias_intro.trim(),
-    inscricao_intro: input.inscricao_intro.trim(),
-    default_course_description:
-      input.default_course_description.trim() ||
-      DEFAULT_LANDING_CONTENT.default_course_description,
+    hero_title: merged.hero_title,
+    hero_subtitle: merged.hero_subtitle,
+    essencia_title: merged.essencia_title,
+    essencia_text: merged.essencia_text,
+    quem_sou_title: merged.quem_sou_title,
+    quem_sou_text: merged.quem_sou_text,
+    experiencias_intro: merged.experiencias_intro,
+    inscricao_intro: merged.inscricao_intro,
+    default_course_description: merged.default_course_description,
+    full_config: merged,
     updated_at: new Date().toISOString(),
   };
 
