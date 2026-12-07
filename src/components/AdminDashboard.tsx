@@ -10,8 +10,13 @@ import {
   toggleScheduleAvailability,
   updateEnrollmentStatus,
   upsertCourse,
+  upsertLandingContent,
   type AdminRole,
 } from "@/app/actions/admin";
+import {
+  DEFAULT_LANDING_CONTENT,
+  type LandingPageContent,
+} from "@/lib/landing-content";
 
 export interface AdminEnrollmentItem {
   id: string;
@@ -71,6 +76,7 @@ interface AdminDashboardProps {
   enrollments: AdminEnrollmentItem[];
   courses: AdminCourseOption[];
   schedules: AdminScheduleItem[];
+  landingContent?: LandingPageContent;
 }
 
 function formatDatePtBr(dateStr: string | null) {
@@ -133,9 +139,10 @@ export function AdminDashboard({
   enrollments,
   courses,
   schedules,
+  landingContent = DEFAULT_LANDING_CONTENT,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<
-    "enrollments" | "schedules" | "courses" | "users"
+    "enrollments" | "schedules" | "courses" | "landing" | "users"
   >("enrollments");
   const [statusFilter, setStatusFilter] = useState<string>("TODOS");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -143,6 +150,33 @@ export function AdminDashboard({
   const [banner, setBanner] = useState<string | null>(null);
 
   const canManageUsers = adminRole === "admin";
+
+  // Conteúdo da página inicial
+  const [heroTitle, setHeroTitle] = useState<string>(landingContent.hero_title);
+  const [heroSubtitle, setHeroSubtitle] = useState<string>(
+    landingContent.hero_subtitle
+  );
+  const [essenciaTitle, setEssenciaTitle] = useState<string>(
+    landingContent.essencia_title
+  );
+  const [essenciaText, setEssenciaText] = useState<string>(
+    landingContent.essencia_text
+  );
+  const [quemSouTitle, setQuemSouTitle] = useState<string>(
+    landingContent.quem_sou_title
+  );
+  const [quemSouText, setQuemSouText] = useState<string>(
+    landingContent.quem_sou_text
+  );
+  const [experienciasIntro, setExperienciasIntro] = useState<string>(
+    landingContent.experiencias_intro
+  );
+  const [inscricaoIntro, setInscricaoIntro] = useState<string>(
+    landingContent.inscricao_intro
+  );
+  const [defaultCourseDescription, setDefaultCourseDescription] =
+    useState<string>(landingContent.default_course_description);
+  const [savingLanding, setSavingLanding] = useState<boolean>(false);
 
   // Novo usuário admin/equipe
   const [newUsername, setNewUsername] = useState<string>("");
@@ -241,6 +275,50 @@ export function AdminDashboard({
       }
     };
     reader.readAsDataURL(file);
+  }
+
+  async function handleSaveLandingContent(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    setSavingLanding(true);
+
+    const res = await upsertLandingContent({
+      hero_title: heroTitle,
+      hero_subtitle: heroSubtitle,
+      essencia_title: essenciaTitle,
+      essencia_text: essenciaText,
+      quem_sou_title: quemSouTitle,
+      quem_sou_text: quemSouText,
+      experiencias_intro: experienciasIntro,
+      inscricao_intro: inscricaoIntro,
+      default_course_description: defaultCourseDescription,
+    });
+
+    setSavingLanding(false);
+
+    if (!res.ok) {
+      setBanner(`Erro ao salvar textos do site: ${res.error}`);
+      return;
+    }
+
+    setBanner("Textos da página inicial atualizados com sucesso!");
+  }
+
+  function handleRestoreLandingDefaults() {
+    setHeroTitle(DEFAULT_LANDING_CONTENT.hero_title);
+    setHeroSubtitle(DEFAULT_LANDING_CONTENT.hero_subtitle);
+    setEssenciaTitle(DEFAULT_LANDING_CONTENT.essencia_title);
+    setEssenciaText(DEFAULT_LANDING_CONTENT.essencia_text);
+    setQuemSouTitle(DEFAULT_LANDING_CONTENT.quem_sou_title);
+    setQuemSouText(DEFAULT_LANDING_CONTENT.quem_sou_text);
+    setExperienciasIntro(DEFAULT_LANDING_CONTENT.experiencias_intro);
+    setInscricaoIntro(DEFAULT_LANDING_CONTENT.inscricao_intro);
+    setDefaultCourseDescription(
+      DEFAULT_LANDING_CONTENT.default_course_description
+    );
+    setBanner(
+      "Textos padrão carregados no formulário. Clique em Salvar alterações para publicar."
+    );
   }
 
   async function handleCreateAdminUser(e: React.FormEvent) {
@@ -549,6 +627,24 @@ export function AdminDashboard({
           >
             Cursos e Valores
           </button>
+
+          {canManageUsers && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("landing")}
+              className="rounded-full px-5 py-2.5 text-xs font-medium tracking-[0.14em] uppercase transition"
+              style={{
+                backgroundColor:
+                  activeTab === "landing"
+                    ? "var(--accent-olive)"
+                    : "var(--bg-surface)",
+                color:
+                  activeTab === "landing" ? "#f7f4ee" : "var(--ink-primary)",
+              }}
+            >
+              Página Inicial
+            </button>
+          )}
 
           {canManageUsers && (
             <button
@@ -1295,7 +1391,255 @@ export function AdminDashboard({
           </div>
         )}
 
-        {/* ABA 4: USUÁRIOS */}
+        {/* ABA 4: PÁGINA INICIAL */}
+        {activeTab === "landing" && canManageUsers && (
+          <form
+            onSubmit={handleSaveLandingContent}
+            className="rounded-2xl border p-6 sm:p-8 space-y-8"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5" style={{ borderColor: "var(--border-subtle)" }}>
+              <div>
+                <h2 className="font-serif text-2xl">
+                  Textos da Página Inicial
+                </h2>
+                <p
+                  className="mt-1 text-xs"
+                  style={{ color: "var(--ink-muted)" }}
+                >
+                  Separe parágrafos deixando uma linha em branco entre eles.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRestoreLandingDefaults}
+                className="rounded-full border px-4 py-2 text-xs tracking-[0.12em] uppercase"
+                style={{
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--ink-muted)",
+                }}
+              >
+                Carregar textos padrão
+              </button>
+            </div>
+
+            {/* Bloco 1: Abertura / Hero */}
+            <div className="space-y-4">
+              <h3
+                className="text-xs font-medium uppercase tracking-[0.16em]"
+                style={{ color: "var(--accent-sage)" }}
+              >
+                1. Abertura (Topo)
+              </h3>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Título principal
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={heroTitle}
+                  onChange={(e) => setHeroTitle(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Texto de abertura (o último parágrafo aparece em destaque)
+                </label>
+                <textarea
+                  rows={8}
+                  value={heroSubtitle}
+                  onChange={(e) => setHeroSubtitle(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Bloco 2: Essência / Filosofia */}
+            <div
+              className="space-y-4 border-t pt-6"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <h3
+                className="text-xs font-medium uppercase tracking-[0.16em]"
+                style={{ color: "var(--accent-sage)" }}
+              >
+                2. Seção Essência / Filosofia
+              </h3>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Título da seção Essência
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={essenciaTitle}
+                  onChange={(e) => setEssenciaTitle(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Texto da filosofia (o último parágrafo aparece em destaque)
+                </label>
+                <textarea
+                  rows={8}
+                  value={essenciaText}
+                  onChange={(e) => setEssenciaText(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Bloco 3: Quem Sou */}
+            <div
+              className="space-y-4 border-t pt-6"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <h3
+                className="text-xs font-medium uppercase tracking-[0.16em]"
+                style={{ color: "var(--accent-sage)" }}
+              >
+                3. Seção Quem Sou
+              </h3>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Título da seção Quem Sou
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quemSouTitle}
+                  onChange={(e) => setQuemSouTitle(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Biografia / Apresentação
+                </label>
+                <textarea
+                  rows={8}
+                  value={quemSouText}
+                  onChange={(e) => setQuemSouText(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Bloco 4: Experiências e Inscrição */}
+            <div
+              className="space-y-4 border-t pt-6"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <h3
+                className="text-xs font-medium uppercase tracking-[0.16em]"
+                style={{ color: "var(--accent-sage)" }}
+              >
+                4. Introduções de Experiências e Inscrição
+              </h3>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Texto introdutório de Experiências &amp; Jornadas
+                </label>
+                <textarea
+                  rows={2}
+                  value={experienciasIntro}
+                  onChange={(e) => setExperienciasIntro(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Descrição padrão (quando um curso não tiver descrição própria)
+                </label>
+                <input
+                  type="text"
+                  value={defaultCourseDescription}
+                  onChange={(e) => setDefaultCourseDescription(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.14em] mb-1.5">
+                  Texto introdutório da seção de Inscrição
+                </label>
+                <textarea
+                  rows={2}
+                  value={inscricaoIntro}
+                  onChange={(e) => setInscricaoIntro(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  style={{
+                    backgroundColor: "var(--bg-page)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={savingLanding}
+                className="rounded-full px-8 py-3 text-xs font-medium tracking-[0.14em] uppercase disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--accent-olive)",
+                  color: "#f7f4ee",
+                }}
+              >
+                {savingLanding ? "Salvando..." : "Salvar alterações"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* ABA 5: USUÁRIOS */}
         {activeTab === "users" && canManageUsers && (
           <div className="grid gap-8 lg:grid-cols-12">
             <form

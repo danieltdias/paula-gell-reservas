@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import {
   getAuthenticatedAdminSession,
+  getLandingContent,
   loginAdmin,
 } from "@/app/actions/admin";
 import {
@@ -153,6 +154,7 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
     { data: participantsData },
     { data: enrollmentsData },
     { data: adminUsersData },
+    landingContent,
   ] = await Promise.all([
     supabase.from("courses").select("*"),
     supabase
@@ -168,6 +170,7 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
       .from("admin_users")
       .select("id, username, role, is_active, created_at")
       .order("created_at", { ascending: true }),
+    getLandingContent(),
   ]);
 
   const courseNameMap = new Map<string, string>();
@@ -179,7 +182,9 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
     const idStr = String(c.id);
     const rawPrice = c.price ?? c.base_price ?? null;
     const numericPrice =
-      rawPrice !== null && rawPrice !== undefined && !Number.isNaN(Number(rawPrice))
+      rawPrice !== null &&
+      rawPrice !== undefined &&
+      !Number.isNaN(Number(rawPrice))
         ? Number(rawPrice)
         : null;
     const payLink = c.payment_link || null;
@@ -204,7 +209,6 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
     };
   });
 
-  // Contabiliza vagas confirmadas e pendentes por schedule_id
   const confirmedBySchedule = new Map<string, number>();
   const pendingBySchedule = new Map<string, number>();
 
@@ -214,11 +218,12 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
     const st = String(e.status || "PENDENTE").toUpperCase();
 
     if (st === "CONFIRMADA") {
-      confirmedBySchedule.set(schedId, (confirmedBySchedule.get(schedId) || 0) + 1);
-    } else if (st === "PENDENTE" || st === "LISTA_ESPERA") {
-      if (st === "PENDENTE") {
-        pendingBySchedule.set(schedId, (pendingBySchedule.get(schedId) || 0) + 1);
-      }
+      confirmedBySchedule.set(
+        schedId,
+        (confirmedBySchedule.get(schedId) || 0) + 1
+      );
+    } else if (st === "PENDENTE") {
+      pendingBySchedule.set(schedId, (pendingBySchedule.get(schedId) || 0) + 1);
     }
   });
 
@@ -302,6 +307,7 @@ async function AdminContent({ hasError }: { hasError: boolean }) {
       enrollments={enrollments}
       courses={courses}
       schedules={schedules}
+      landingContent={landingContent}
     />
   );
 }
