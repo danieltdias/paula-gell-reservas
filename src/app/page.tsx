@@ -8,6 +8,8 @@ import {
 } from "@/components/EnrollmentForm";
 import { SelectCourseButton } from "@/components/SelectCourseButton";
 
+export const instant = false;
+
 type CourseRow = Record<string, unknown>;
 
 const DEFAULT_HERO_IMAGE = "/hero-encontro.jpg";
